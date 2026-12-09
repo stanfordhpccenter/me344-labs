@@ -321,6 +321,11 @@ scp admin@hpcc-cluster-N.stanford.edu:galaxy-1.gif .
   kubectl describe pod -n $NS -l job-name=galaxy-gif | sed -n '/Events/,$p'
   ```
   `0/2 nodes are available: 1 Insufficient nvidia.com/gpu, ...` means someone else (yours or a classmate's workload) already holds the GPU — this is normal queueing, not a bug. Your persona can't list pods outside your own namespace, so you can't see who; just wait, or ask around.
+- **Job fails with `DeadlineExceeded` without ever running**: `activeDeadlineSeconds: 600` is counted from when the Job starts, not from when its pod starts running, so time spent `Pending` for the GPU (and a first-time image pull) uses up the same 10 minutes. Check the Job's status:
+  ```bash
+  kubectl get job galaxy-gif -n $NS -o jsonpath='{.status.conditions[*].reason}{"\n"}'
+  ```
+  If it prints `DeadlineExceeded`, delete the Job and apply it again once the GPU is free (see the `kubectl delete job` fix below).
 - **`kubectl apply` fails with `... is forbidden: ... cannot patch resource "jobs"`**: this happens if a Job with the same name already exists (even a finished/terminated one that hasn't been garbage-collected yet) — `kubectl apply` tries to patch it, and this RBAC persona can only `create`/`delete` Jobs, not `patch`/`update`. Fix: always delete before re-applying a Job with the same name:
   ```bash
   kubectl delete job galaxy-gif -n $NS --ignore-not-found
